@@ -3,9 +3,10 @@
 IMAGE_NAME = timelock-service
 CONTAINER_NAME = timelock-service
 PORT = 6011
+TODAY := $(shell date -u +%F)
 
 build:
-	docker build --pull -t $(IMAGE_NAME) .
+	docker build --pull --build-arg APT_UPGRADE_DATE=$(TODAY) -t $(IMAGE_NAME) .
 
 test:
 	cd backend && cargo test

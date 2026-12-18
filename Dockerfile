@@ -28,6 +28,16 @@ RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 # Stage 3: runtime: one static-ish binary plus the frontend, no toolchain
 FROM debian:trixie-slim AS runtime
 
+# Pull in Debian security updates newer than the base image. The build arg
+# busts the layer cache (CI and `make build` pass today's date), so a rebuild
+# never reuses a stale upgrade layer; changing it doesn't touch the
+# cached builder stages above.
+ARG APT_UPGRADE_DATE=unset
+RUN echo "apt upgrade: ${APT_UPGRADE_DATE}" \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY --from=backend-builder /build/target/release/timelock-service /usr/local/bin/timelock-service
