@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { bech32 } from "@scure/base";
-import { bytesToHex } from "@noble/hashes/utils";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { signCertificate, signCertificateFromXprv, currentBlockPeriod, periodToApproxDate } from "./lib/certificate";
 import { validateMnemonic, validateXprv } from "./lib/wallet";
 import { getExtensionNpub } from "./nostr";

@@ -1,6 +1,6 @@
-import { secp256k1 } from '@noble/curves/secp256k1'
-import { sha256 } from '@noble/hashes/sha256'
-import { bytesToHex, hexToBytes, concatBytes } from '@noble/hashes/utils'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, hexToBytes, concatBytes } from '@noble/hashes/utils.js'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { HDKey } from '@scure/bip32'
 import type { Certificate } from './types'
@@ -30,7 +30,7 @@ export function buildCertMessage(certPubkeyHex: string, certExpiry: number): str
 }
 
 export function generateCertKeypair(): { privkeyHex: string; pubkeyHex: string } {
-  const priv = secp256k1.utils.randomPrivateKey()
+  const priv = secp256k1.utils.randomSecretKey()
   const pub = secp256k1.getPublicKey(priv, true)
   return { privkeyHex: bytesToHex(priv), pubkeyHex: bytesToHex(pub) }
 }
@@ -56,11 +56,12 @@ function signWithBondKey(
 ): Certificate {
   const message = buildCertMessage(certPubkeyHex, certExpiry)
   const msgHash = bitcoinMessageHash(message)
-  const sig = secp256k1.sign(msgHash, bondPrivKey)
-  const headerByte = 0x1f + sig.recovery!
+  // msgHash is already the double-SHA256 digest: no prehash. 'recovered' is
+  // recovery_byte || r || s; Bitcoin wants 0x1f + recovery (compressed key).
+  const sig = secp256k1.sign(msgHash, bondPrivKey, { prehash: false, format: 'recovered' })
   const sigBytes = new Uint8Array(65)
-  sigBytes[0] = headerByte
-  sigBytes.set(sig.toCompactRawBytes(), 1)
+  sigBytes[0] = 0x1f + sig[0]
+  sigBytes.set(sig.subarray(1), 1)
   return {
     message,
     certPubkeyHex,

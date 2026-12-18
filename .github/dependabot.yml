@@ -12,6 +12,11 @@ updates:
     directory: /frontend
     schedule:
       interval: monthly
+    ignore:
+      # router 2.x needs Solid 2 (solid-js 2 + @solidjs/web), which
+      # vite-plugin-solid doesn't support yet: a deliberate migration, not a bump
+      - dependency-name: "@solidjs/router"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

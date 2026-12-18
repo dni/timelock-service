@@ -2,25 +2,26 @@
   "name": "timelock-frontend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@noble/curves": "^1.9.7",
-    "@noble/hashes": "^1.8.0",
-    "@scure/base": "^1.2.6",
-    "@scure/bip32": "^2.2.0",
-    "@scure/bip39": "^2.2.0",
-    "@solidjs/router": "^0.15.3",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@scure/base": "^2.5.1",
+    "@scure/bip32": "^2.5.0",
+    "@scure/bip39": "^2.5.0",
+    "@solidjs/router": "^0.16.3",
     "qrcode": "^1.5.4",
-    "solid-js": "^1.9.7"
+    "solid-js": "^1.9.21"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
-    "typescript": "^5.7.3",
-    "vite": "^6.3.5",
-    "vite-plugin-solid": "^2.11.6"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vite-plugin-solid": "^2.11.17"
   }
 }

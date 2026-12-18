@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { bech32 } from "@scure/base";
-import { bytesToHex } from "@noble/hashes/utils";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import Footer from "../Footer";
 import { deriveBonds, deriveBondsFromXpub, deriveBondFromXprv } from "../lib/timelock";
 import { generateMnemonic, validateMnemonic, validateXpub, validateXprv } from "../lib/wallet";
