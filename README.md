@@ -25,6 +25,18 @@ payment, the user copies the preimage from their wallet into the browser. The
 browser decrypts the certificate locally, then the user can publish their own
 NIP-600 event.
 
+## Migrating from the Python backend
+
+The Python/FastAPI backend is deprecated and removed as of v0.2.0; the last
+Python version is commit `83dad1a`. The Rust backend is a drop-in replacement:
+
+- same HTTP API and JSON responses, same `.env`, same `timelock.db` (no migration)
+- `make run` no longer overrides the container command; the port comes from
+  `PORT` (the Makefile sets 6011)
+- `/docs` (FastAPI's generated API page) is gone
+- a missing `X-Admin-Key` header now returns 401 instead of 422
+- `seed_bonds.py` moved to `scripts/` (`make seed`)
+
 ## Requirements
 
 - Rust 1.88+ (or just Docker)
