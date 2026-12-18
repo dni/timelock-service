@@ -1,4 +1,4 @@
-.PHONY: build run seed
+.PHONY: build run seed test
 
 IMAGE_NAME = timelock-service
 CONTAINER_NAME = timelock-service
@@ -7,8 +7,11 @@ PORT = 6011
 build:
 	docker build --pull -t $(IMAGE_NAME) .
 
+test:
+	cd backend && cargo test
+
 seed:
-	cd backend && python seed_bonds.py
+	python3 scripts/seed_bonds.py
 
 run:
 	@echo "Restarting container..."
@@ -17,9 +20,7 @@ run:
 	docker run --restart always -d --name $(CONTAINER_NAME) \
 		--network host \
 		--env-file .env \
+		-e PORT=$(PORT) \
 		-v $(PWD)/backend/data:/app/data \
-		$(IMAGE_NAME) \
-		uv run --frozen --no-dev uvicorn app.main:app \
-		--host 0.0.0.0 --port $(PORT) \
-		--proxy-headers --forwarded-allow-ips='*'
+		$(IMAGE_NAME)
 	@echo "Container $(CONTAINER_NAME) is running at http://localhost:$(PORT)"

@@ -1,13 +1,12 @@
-# keeps Python deps (certifi, anyio, starlette, ...), frontend deps and the
-# pinned GitHub Actions current
+# keeps the Rust crates, frontend deps and the pinned GitHub Actions current
 version: 2
 updates:
-  - package-ecosystem: uv
+  - package-ecosystem: cargo
     directory: /backend
     schedule:
       interval: weekly
     groups:
-      python:
+      rust:
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /frontend

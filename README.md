@@ -3,7 +3,8 @@
 NIP-600 fidelity bond certificate service.
 
 This service sells encrypted fidelity bond certificates backed by Bitcoin
-timelocked UTXOs. It exposes a FastAPI HTTP API for listing available bonds,
+timelocked UTXOs. It is a single Rust binary (axum, SQLite) that also serves
+the SolidJS frontend, and exposes an HTTP API for listing available bonds,
 creating Lightning invoices through LNbits, and releasing certificate material
 after payment.
 
@@ -26,14 +27,14 @@ NIP-600 event.
 
 ## Requirements
 
-- Python 3.12+
-- `uv`
-- SQLite by default, or any SQLAlchemy async-compatible database URL
+- Rust 1.88+ (or just Docker)
+- SQLite (bundled; nothing to install)
 - LNbits wallet with invoice API access
 
 ## Configuration
 
-Configuration is loaded from environment variables and `.env`.
+Configuration is loaded from environment variables and `.env` in the working
+directory (variables already set in the environment win).
 
 ```env
 BIP46_XPRV=xprv...
@@ -46,11 +47,16 @@ LNBITS_WEBHOOK_SECRET=...
 ADMIN_API_KEY=change-me
 PREIMAGE_ENCRYPTION_KEY=64_hex_chars_for_32_bytes
 
-DATABASE_URL=sqlite+aiosqlite:///./data/timelock.db
+DATABASE_URL=sqlite:./data/timelock.db
 DEFAULT_FEE_RATE=0.10
-INVOICE_EXPIRY_SECONDS=3600
-MIN_BOND_SATS=100000
+INVOICE_EXPIRY_SECONDS=600
 SERVICE_BASE_URL=https://timelock.example.com
+
+# optional
+HOST=0.0.0.0
+PORT=8000
+STATIC_DIR=/app/static   # built frontend, served at / when present
+RUST_LOG=info
 ```
 
 Notes:
@@ -58,17 +64,30 @@ Notes:
 - `PREIMAGE_ENCRYPTION_KEY` must be 64 hex characters (32 bytes). It encrypts
   stored Lightning preimages at rest.
 - `SERVICE_BASE_URL` is used to build the LNbits payment webhook URL
-  (`/api/v1/webhook/payment`) and Lightning-address identifiers.
+  (`/api/v1/webhook/payment?secret=...`).
+- `DATABASE_URL` must be SQLite. The old `sqlite+aiosqlite:///./data/timelock.db`
+  form from the Python version is still accepted, and a database created by the
+  Python version is used as-is.
+- `DEFAULT_FEE_RATE` applies when a create-bond request has no `fee_rate`.
 - The app creates tables on startup. There are no migrations.
 
 ## Local Development
 
 ```bash
-uv sync --extra dev
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+cd backend
+cargo run                      # API on http://localhost:8000
+
+cd frontend
+npm ci && npm run dev          # frontend dev server
 ```
 
-Interactive API docs: `http://localhost:8000/docs`
+With Docker, as deployed:
+
+```bash
+make build    # image: frontend + backend binary on debian:trixie-slim
+make run      # port 6011, database in backend/data/
+make seed     # creates three test bonds with fake UTXOs (admin API)
+```
 
 ## API Overview
 
@@ -91,9 +110,6 @@ curl -X POST http://localhost:8000/api/v1/bond/request \
 Response fields:
 
 - `invoice` — Lightning invoice to pay
-- `lnurl` — bech32 LNURL-pay link for wallets that support LNURL
-- `lnurl_pay_url` — raw LNURL-pay endpoint URL
-- `lightning_address` — Lightning-address identifier for this order
 - `payment_hash` — LNbits payment hash / checking ID
 - `encrypted_cert`, `cert_nonce` — encrypted certificate delivered with the
   invoice (safe to return pre-payment; decryption requires the preimage)
@@ -111,16 +127,12 @@ the 32-byte key and `cert_nonce` as the nonce. The decrypted JSON contains
 `beneficiary_pubkey`, `cert_sig`, `utxo`, `timelock_index`, and `expiry` — the
 fields needed to assemble and publish the NIP-600 event.
 
-### LNURL / Lightning Address Flow
-
-A bond order can also be paid through an LNURL-pay or Lightning address flow.
-The wallet receives the encrypted certificate through a LUD-10 `successAction`
-(AES-256-CBC, payment preimage as key).
+Other order endpoints:
 
 ```text
-GET  /api/v1/lnurlp/{order_id}            LNURL payRequest metadata
-GET  /.well-known/lnurlp/{order_id}       Lightning address well-known alias
-GET  /api/v1/lnurlp/{order_id}/callback   Invoice + LUD-10 success action
+WS   /api/v1/bond/{order_id}/ws         pushes the status on every change, closes when PAID/EXPIRED
+POST /api/v1/bond/{order_id}/refresh    asks LNbits directly whether the invoice is paid
+GET  /api/v1/bond/{order_id}/preimage   the payment preimage, once PAID
 ```
 
 ### Admin Endpoints
@@ -181,14 +193,16 @@ curl http://localhost:8000/api/v1/admin/orders \
 
 ### Webhook
 
-LNbits must be configured to call:
+Each invoice is created with its webhook set to:
 
 ```
-POST /api/v1/webhook/payment
-X-Api-Key: $LNBITS_WEBHOOK_SECRET
+POST /api/v1/webhook/payment?secret=$LNBITS_WEBHOOK_SECRET
 ```
 
-The JSON body must contain `payment_hash` or `checking_id`. On receipt the
+The secret is also accepted as an `X-Api-Key` header. The JSON body must
+contain `payment_hash` or `checking_id` (also nested under `payment`/`data`).
+The service additionally follows the LNbits wallet websocket, so payments are
+picked up even when the webhook can't reach it. On receipt the
 service transitions the matching order from `PENDING_PAYMENT` to `PAID`.
 
 ## Lifecycle
@@ -199,8 +213,8 @@ service transitions the matching order from `PENDING_PAYMENT` to `PAID`.
 4. User calls `POST /bond/request` with `bond_id` and Nostr pubkey.
 5. Service reserves a slot, signs certificate data, encrypts it with the
    generated preimage, and returns the invoice plus encrypted certificate.
-6. User pays the invoice (directly or via LNURL / Lightning address).
-7. LNbits webhook marks the order `PAID`.
+6. User pays the invoice.
+7. The LNbits webhook (or wallet websocket) marks the order `PAID`.
 8. User polls order status until `PAID`, then decrypts the certificate locally
    with the payment preimage.
 9. User signs and publishes the NIP-600 event with their own Nostr key.
@@ -230,12 +244,15 @@ Order states:
 ## Testing
 
 ```bash
-uv run pytest
+make test     # cargo test in backend/
 ```
 
-Tests cover: BIP46 timestamp and script helpers, certificate message format,
-Bitcoin-message hash, certificate signature format, AES-GCM encryption, LUD-10
-AES-CBC encryption, and Nostr pubkey normalization.
+Unit tests cover BIP46 derivation against the official BIP46 test vectors,
+certificate signatures (pinned byte-for-byte to the previous Python output),
+AES-GCM compatibility with data the Python version stored, Nostr pubkey
+normalization and LNbits payload parsing. `backend/tests/api.rs` runs the real
+HTTP server against a fake LNbits: bond creation, ordering, webhook payment,
+certificate decryption and re-keying, slot accounting, expiry and the websocket.
 
 ## Security Notes
 
@@ -263,7 +280,6 @@ AES-CBC encryption, and Nostr pubkey normalization.
 - Certificate payloads contain `beneficiary_pubkey`, `cert_sig`, `utxo`,
   `timelock_index`, and `expiry`. The published NIP-600 event uses
   `beneficiary_pubkey` for both the `d` and `p` tags.
-- The `lnurl` PyPI package provides AES-CBC primitives for LUD-10 success
-  actions (`lnurl.helpers.aes_encrypt`).
-- The `bip46` and `bip32` PyPI packages handle HD key derivation and witness
-  script construction.
+- The `bitcoin` crate handles BIP32 derivation, P2WSH addresses and
+  secp256k1 signing; the witness script is built byte-for-byte like the `bip46`
+  reference library.

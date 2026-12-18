@@ -75,7 +75,7 @@ BONDS = [
 
 
 def main() -> None:
-    env = load_env(Path(__file__).parent.parent / ".env")
+    env = load_env(Path(__file__).resolve().parent.parent / ".env")
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default=env.get("SERVICE_BASE_URL", "http://localhost:8000"))
