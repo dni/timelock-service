@@ -1,7 +1,6 @@
 //! Bond management and the order lifecycle.
 
 use anyhow::{Context, anyhow};
-use rand::RngCore;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -150,8 +149,7 @@ pub async fn create_order(state: &AppState, bond_id: &str, npub: &str) -> Result
     let price_sats = bond.price_per_slot_sats();
     let bond_sats = bond.utxo_sats.unwrap_or(bond.bond_sats) / bond.max_slots;
 
-    let mut preimage = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut preimage);
+    let preimage: [u8; 32] = rand::random();
 
     let cert_sig = certificate::sign_bond_cert(
         &state.settings.bip46_xprv,
